@@ -1,0 +1,120 @@
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: investments
+// Document ID: {investmentId}
+// Fields:
+//   - userId: string (required) - UID of the owner
+//   - name: string (required, size < 100) - Name of the investment
+//   - type: string (required, enum) - Type of asset
+//   - capital: number (required, positive) - Invested capital
+//   - currentValue: number (optional, positive) - Current value
+//   - startDate: string (required, date-time) - Start date
+//   - expectedROI: number (optional) - Expected ROI %
+//   - actualROI: number (optional) - Actual ROI %
+//   - riskLevel: string (required, enum) - Risk level (bajo, medio, alto)
+//   - status: string (required, enum) - Status (activa, finalizada)
+//   - notes: string (optional, size < 500) - Notes
+//   - createdAt: timestamp (required) - Creation timestamp
+//
+// Collection: users
+// Document ID: {userId}
+// Fields:
+//   - uid: string (required) - User UID
+//   - email: string (required, email) - User email
+//   - displayName: string (optional, size < 100) - User display name
+//   - photoURL: string (optional, url) - User photo URL
+//   - currency: string (optional, size < 10) - Preferred currency
+//
+// ===============================================================
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          (request.auth.token.email == "realtysgf@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidUrl(url) {
+      return url is string && (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string && dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidInvestment(data) {
+      return hasRequiredFields(['userId', 'name', 'type', 'capital', 'startDate', 'riskLevel', 'status', 'createdAt']) &&
+             data.userId == request.auth.uid &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             data.type in ['Acciones', 'Criptomonedas', 'Bienes raíces', 'Fondos de inversión', 'Negocios', 'Otros'] &&
+             data.capital is number && data.capital >= 0 &&
+             isValidDateString(data.startDate) &&
+             data.riskLevel in ['bajo', 'medio', 'alto'] &&
+             data.status in ['activa', 'finalizada'] &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() < 500)) &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidUser(data) {
+      return hasRequiredFields(['uid', 'email']) &&
+             data.uid == request.auth.uid &&
+             isValidEmail(data.email) &&
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() < 100)) &&
+             (!('photoURL' in data) || isValidUrl(data.photoURL));
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /investments/{investmentId} {
+      allow read: if isDocOwner() || isAdmin();
+      allow create: if isAuthenticated() && isValidInvestment(request.resource.data);
+      allow update: if isAuthenticated() && isValidInvestment(request.resource.data) && (isDocOwner() || isAdmin());
+      allow delete: if isDocOwner() || isAdmin();
+    }
+
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isAuthenticated() && isOwner(userId) && isValidUser(request.resource.data);
+      allow update: if isAuthenticated() && isOwner(userId) && isValidUser(request.resource.data);
+    }
+  }
+}
