@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { auth, db } from '../firebase';
 import { collection, addDoc, serverTimestamp, updateDoc, doc } from 'firebase/firestore';
-import { Investment, AssetType, RiskLevel, InvestmentStatus } from '../types';
-import { X, Save, Plus, AlertCircle } from 'lucide-react';
+import { Investment, AssetType, RiskLevel, InvestmentStatus, DurationUnit, Currency } from '../types';
+import { X, Save, Plus, AlertCircle, Calendar, Globe } from 'lucide-react';
 import { motion } from 'motion/react';
-import { cn } from '../lib/utils';
+import { cn, formatNumberWithDots, parseNumberFromDots } from '../lib/utils';
 
 interface InvestmentFormProps {
   onComplete: () => void;
@@ -13,6 +13,7 @@ interface InvestmentFormProps {
 
 const ASSET_TYPES: AssetType[] = ['Acciones', 'Criptomonedas', 'Bienes raíces', 'Fondos de inversión', 'Negocios', 'Otros'];
 const RISK_LEVELS: RiskLevel[] = ['bajo', 'medio', 'alto'];
+const CURRENCIES: Currency[] = ['COP', 'USD', 'EUR'];
 
 export default function InvestmentForm({ onComplete, initialData }: InvestmentFormProps) {
   const [loading, setLoading] = useState(false);
@@ -21,14 +22,33 @@ export default function InvestmentForm({ onComplete, initialData }: InvestmentFo
     name: '',
     type: 'Acciones',
     capital: 0,
+    currency: 'COP',
+    exchangeRate: 1,
     currentValue: 0,
     startDate: new Date().toISOString().split('T')[0],
+    duration: 1,
+    durationUnit: 'meses',
+    monthlyInterest: 0,
     expectedROI: 0,
     actualROI: 0,
     riskLevel: 'medio',
     status: 'activa',
     notes: ''
   });
+
+  React.useEffect(() => {
+    if (formData.monthlyInterest !== undefined && formData.duration !== undefined) {
+      const duration = Number(formData.duration);
+      const monthlyInterest = Number(formData.monthlyInterest);
+      let totalROI = 0;
+      if (formData.durationUnit === 'meses') {
+        totalROI = monthlyInterest * duration;
+      } else {
+        totalROI = (monthlyInterest / 30) * duration;
+      }
+      setFormData(prev => ({ ...prev, expectedROI: Number(totalROI.toFixed(2)) }));
+    }
+  }, [formData.monthlyInterest, formData.duration, formData.durationUnit]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -105,23 +125,63 @@ export default function InvestmentForm({ onComplete, initialData }: InvestmentFo
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Capital Invertido ($)</label>
+            <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Moneda</label>
+            <div className="flex gap-2">
+              {CURRENCIES.map(curr => (
+                <button
+                  key={curr}
+                  type="button"
+                  onClick={() => setFormData({ ...formData, currency: curr, exchangeRate: curr === 'COP' ? 1 : formData.exchangeRate })}
+                  className={cn(
+                    "flex-1 py-3 rounded-xl text-sm font-bold transition-all",
+                    formData.currency === curr 
+                      ? "bg-blue-600 text-white shadow-md shadow-blue-100 dark:shadow-none"
+                      : "bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700"
+                  )}
+                >
+                  {curr}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {formData.currency !== 'COP' && (
+            <div className="space-y-2">
+              <label className="text-sm font-bold text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                TRM del Día ($)
+                <Globe className="w-4 h-4 text-slate-400" />
+              </label>
+              <input 
+                required
+                type="text" 
+                value={formatNumberWithDots(formData.exchangeRate || '')}
+                onChange={(e) => setFormData({ ...formData, exchangeRate: parseNumberFromDots(e.target.value) })}
+                className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border-none rounded-xl focus:ring-2 focus:ring-blue-500 transition-all text-slate-900 dark:text-white"
+                placeholder="Ej: 4.000"
+              />
+            </div>
+          )}
+
+          <div className="space-y-2">
+            <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Capital Invertido ({formData.currency})</label>
             <input 
               required
-              type="number" 
-              value={formData.capital}
-              onChange={(e) => setFormData({ ...formData, capital: Number(e.target.value) })}
+              type="text" 
+              value={formatNumberWithDots(formData.capital || '')}
+              onChange={(e) => setFormData({ ...formData, capital: parseNumberFromDots(e.target.value) })}
               className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border-none rounded-xl focus:ring-2 focus:ring-blue-500 transition-all text-slate-900 dark:text-white"
+              placeholder="0"
             />
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Valor Actual ($)</label>
+            <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Valor Actual ({formData.currency})</label>
             <input 
-              type="number" 
-              value={formData.currentValue}
-              onChange={(e) => setFormData({ ...formData, currentValue: Number(e.target.value) })}
+              type="text" 
+              value={formatNumberWithDots(formData.currentValue || '')}
+              onChange={(e) => setFormData({ ...formData, currentValue: parseNumberFromDots(e.target.value) })}
               className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border-none rounded-xl focus:ring-2 focus:ring-blue-500 transition-all text-slate-900 dark:text-white"
+              placeholder="0"
             />
           </div>
 
@@ -134,6 +194,51 @@ export default function InvestmentForm({ onComplete, initialData }: InvestmentFo
               onChange={(e) => setFormData({ ...formData, startDate: e.target.value })}
               className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border-none rounded-xl focus:ring-2 focus:ring-blue-500 transition-all text-slate-900 dark:text-white"
             />
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Duración de la Inversión</label>
+            <div className="flex gap-2">
+              <input 
+                required
+                type="number" 
+                value={formData.duration}
+                onChange={(e) => setFormData({ ...formData, duration: Number(e.target.value) })}
+                className="flex-1 px-4 py-3 bg-slate-50 dark:bg-slate-800 border-none rounded-xl focus:ring-2 focus:ring-blue-500 transition-all text-slate-900 dark:text-white"
+                min="1"
+              />
+              <select 
+                value={formData.durationUnit}
+                onChange={(e) => setFormData({ ...formData, durationUnit: e.target.value as DurationUnit })}
+                className="w-32 px-4 py-3 bg-slate-50 dark:bg-slate-800 border-none rounded-xl focus:ring-2 focus:ring-blue-500 transition-all text-slate-900 dark:text-white"
+              >
+                <option value="días">Días</option>
+                <option value="meses">Meses</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Interés Mensual (%)</label>
+            <input 
+              type="number" 
+              step="0.01"
+              value={formData.monthlyInterest}
+              onChange={(e) => setFormData({ ...formData, monthlyInterest: Number(e.target.value) })}
+              className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border-none rounded-xl focus:ring-2 focus:ring-blue-500 transition-all text-slate-900 dark:text-white"
+              placeholder="0.00"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm font-bold text-slate-700 dark:text-slate-300">ROI Real Esperado (%)</label>
+            <input 
+              type="number" 
+              readOnly
+              value={formData.expectedROI}
+              className="w-full px-4 py-3 bg-slate-100 dark:bg-slate-800/50 border-none rounded-xl text-slate-500 dark:text-slate-400 cursor-not-allowed"
+            />
+            <p className="text-[10px] text-slate-400">Calculado automáticamente al finalizar la inversión.</p>
           </div>
 
           <div className="space-y-2">
@@ -158,19 +263,10 @@ export default function InvestmentForm({ onComplete, initialData }: InvestmentFo
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-bold text-slate-700 dark:text-slate-300">ROI Esperado (%)</label>
+            <label className="text-sm font-bold text-slate-700 dark:text-slate-300">ROI Real Alcanzado (%)</label>
             <input 
               type="number" 
-              value={formData.expectedROI}
-              onChange={(e) => setFormData({ ...formData, expectedROI: Number(e.target.value) })}
-              className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border-none rounded-xl focus:ring-2 focus:ring-blue-500 transition-all text-slate-900 dark:text-white"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-sm font-bold text-slate-700 dark:text-slate-300">ROI Real (%)</label>
-            <input 
-              type="number" 
+              step="0.01"
               value={formData.actualROI}
               onChange={(e) => setFormData({ ...formData, actualROI: Number(e.target.value) })}
               className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border-none rounded-xl focus:ring-2 focus:ring-blue-500 transition-all text-slate-900 dark:text-white"

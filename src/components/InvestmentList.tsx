@@ -4,7 +4,7 @@ import { deleteDoc, doc } from 'firebase/firestore';
 import { Investment } from '../types';
 import { Edit2, Trash2, Calendar, TrendingUp, Shield, MoreVertical, Search, Filter } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { cn } from '../lib/utils';
+import { cn, formatCurrency } from '../lib/utils';
 import InvestmentForm from './InvestmentForm';
 
 interface InvestmentListProps {
@@ -112,7 +112,7 @@ export default function InvestmentList({ investments }: InvestmentListProps) {
               <div className="grid grid-cols-2 gap-4 mb-6">
                 <div className="p-3 bg-slate-50 dark:bg-slate-800 rounded-2xl">
                   <p className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 mb-1">Invertido</p>
-                  <p className="font-bold text-slate-900 dark:text-white">${inv.capital.toLocaleString()}</p>
+                  <p className="font-bold text-slate-900 dark:text-white">{formatCurrency(inv.capital, inv.currency)}</p>
                 </div>
                 <div className="p-3 bg-slate-50 dark:bg-slate-800 rounded-2xl">
                   <p className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 mb-1">ROI Actual</p>

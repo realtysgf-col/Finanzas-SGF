@@ -14,6 +14,7 @@ import { cn } from './lib/utils';
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [isAuthReady, setIsAuthReady] = useState(false);
   const [investments, setInvestments] = useState<Investment[]>([]);
   const [activeTab, setActiveTab] = useState<'dashboard' | 'investments' | 'add' | 'ai' | 'report'>('dashboard');
@@ -54,6 +55,21 @@ export default function App() {
     });
     return () => unsubscribe();
   }, []);
+
+  useEffect(() => {
+    if (!user || !isAuthReady || !isConfigValid) return;
+
+    const userRef = doc(db, 'users', user.uid);
+    const unsubscribe = onSnapshot(userRef, (doc) => {
+      if (doc.exists()) {
+        setUserProfile(doc.data() as UserProfile);
+      }
+    }, (error) => {
+      console.error("User Profile Error: ", error);
+    });
+
+    return () => unsubscribe();
+  }, [user, isAuthReady]);
 
   useEffect(() => {
     if (!user || !isAuthReady || !isConfigValid) return;
@@ -253,11 +269,11 @@ export default function App() {
             exit={{ opacity: 0, y: -10 }}
             transition={{ duration: 0.2 }}
           >
-            {activeTab === 'dashboard' && <Dashboard investments={investments} onNavigate={setActiveTab} isDarkMode={isDarkMode} />}
+            {activeTab === 'dashboard' && <Dashboard investments={investments} onNavigate={setActiveTab} isDarkMode={isDarkMode} userProfile={userProfile} />}
             {activeTab === 'investments' && <InvestmentList investments={investments} />}
             {activeTab === 'add' && <InvestmentForm onComplete={() => setActiveTab('investments')} />}
             {activeTab === 'ai' && <AIRecommendations investments={investments} />}
-            {activeTab === 'report' && <MonthlyReportView investments={investments} />}
+            {activeTab === 'report' && <MonthlyReportView investments={investments} userProfile={userProfile} />}
           </motion.div>
         </AnimatePresence>
       </main>

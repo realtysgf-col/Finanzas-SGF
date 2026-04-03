@@ -1,7 +1,35 @@
 import { GoogleGenAI, Type } from "@google/genai";
-import { Investment, PortfolioStats, AIRecommendation } from "../types";
+import { Investment, PortfolioStats, AIRecommendation, LeverageInfo } from "../types";
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || "" });
+
+export async function getLeverageAdvice(initialBalance: number, leverage: LeverageInfo): Promise<string> {
+  const prompt = `
+    Como experto financiero, analiza el siguiente crédito de inversión y sugiere estrategias para pagar menos intereses y liquidarlo antes.
+    
+    Detalles del Crédito:
+    - Monto del Crédito: $${initialBalance}
+    - Fuente: ${leverage.source} (${leverage.sourceName})
+    - Valor de Cuota: $${leverage.installmentValue}
+    - Plazo: ${leverage.durationMonths} meses
+    - Interés Mensual Calculado: ${leverage.monthlyInterestRate}%
+    - Interés Anual (E.A.): ${leverage.annualInterestRate}%
+    - Total a Pagar al finalizar: $${leverage.totalAmountPaid}
+    
+    Proporciona 3 consejos específicos y accionables para optimizar este crédito. Sé breve y directo.
+  `;
+
+  try {
+    const response = await ai.models.generateContent({
+      model: "gemini-3-flash-preview",
+      contents: prompt,
+    });
+    return response.text || "No se pudo generar el consejo en este momento.";
+  } catch (error) {
+    console.error("Error generating leverage advice:", error);
+    return "Error al conectar con la IA para obtener consejos de crédito.";
+  }
+}
 
 export async function getPortfolioAnalysis(investments: Investment[], stats: PortfolioStats): Promise<{ recommendations: AIRecommendation[], summary: string }> {
   if (investments.length === 0) {

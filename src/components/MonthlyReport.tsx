@@ -1,30 +1,46 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Investment } from '../types';
+import { Investment, UserProfile } from '../types';
 import { getMonthlyReportAnalysis } from '../services/geminiService';
 import { Calendar, TrendingUp, TrendingDown, Award, AlertTriangle, Sparkles, Loader2, RefreshCw } from 'lucide-react';
 import { motion } from 'motion/react';
 import ReactMarkdown from 'react-markdown';
-import { cn } from '../lib/utils';
+import { cn, formatCurrency } from '../lib/utils';
 
 interface MonthlyReportProps {
   investments: Investment[];
+  userProfile: UserProfile | null;
 }
 
-export default function MonthlyReportView({ investments }: MonthlyReportProps) {
+export default function MonthlyReportView({ investments, userProfile }: MonthlyReportProps) {
   const [loading, setLoading] = useState(false);
   const [aiSummary, setAiSummary] = useState<string | null>(null);
   const [currentMonth] = useState(new Date().toLocaleString('es-ES', { month: 'long', year: 'numeric' }));
 
+  const preferredCurrency = userProfile?.currency || 'COP';
+
   const reportData = useMemo(() => {
-    const investedThisMonth = investments.reduce((acc, inv) => acc + inv.capital, 0);
-    const performance = investments.reduce((acc, inv) => acc + (inv.actualROI || 0), 0) / (investments.length || 1);
+    const investedThisMonth = investments.reduce((acc, inv) => {
+      let value = inv.capital;
+      if (inv.currency !== preferredCurrency) {
+        const valueInCOP = inv.capital * (inv.exchangeRate || 1);
+        if (preferredCurrency === 'COP') {
+          value = valueInCOP;
+        } else {
+          value = valueInCOP / (inv.exchangeRate || 1);
+        }
+      }
+      return acc + value;
+    }, 0);
+    const performance = investments.length > 0 
+      ? investments.reduce((acc, inv) => acc + (inv.actualROI || 0), 0) / investments.length 
+      : 0;
     
     const sortedByROI = [...investments].sort((a, b) => (b.actualROI || 0) - (a.actualROI || 0));
     const bestPerformer = sortedByROI[0]?.name || 'N/A';
     const worstPerformer = sortedByROI[sortedByROI.length - 1]?.name || 'N/A';
 
     return { investedThisMonth, performance, bestPerformer, worstPerformer };
-  }, [investments]);
+  }, [investments, preferredCurrency]);
 
   const fetchReport = async () => {
     if (investments.length === 0) return;
@@ -71,7 +87,7 @@ export default function MonthlyReportView({ investments }: MonthlyReportProps) {
             <div className="space-y-6">
               <div className="p-4 bg-blue-50 dark:bg-blue-900/30 rounded-2xl">
                 <p className="text-xs font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider mb-1">Invertido este mes</p>
-                <p className="text-2xl font-bold text-slate-900 dark:text-white">${reportData.investedThisMonth.toLocaleString()}</p>
+                <p className="text-2xl font-bold text-slate-900 dark:text-white">{formatCurrency(reportData.investedThisMonth, preferredCurrency)}</p>
               </div>
               <div className="p-4 bg-emerald-50 dark:bg-emerald-900/30 rounded-2xl">
                 <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider mb-1">Rendimiento promedio</p>

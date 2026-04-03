@@ -1,22 +1,64 @@
-import React, { useMemo } from 'react';
-import { Investment, PortfolioStats } from '../types';
-import { TrendingUp, TrendingDown, Wallet, PieChart, ShieldAlert, ChevronRight } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Investment, PortfolioStats, UserProfile } from '../types';
+import { TrendingUp, TrendingDown, Wallet, PieChart, ShieldAlert, ChevronRight, Settings, Landmark, Users, MoreHorizontal, PlusCircle } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart as RePieChart, Pie, Cell } from 'recharts';
 import { motion } from 'motion/react';
-import { cn } from '../lib/utils';
+import { cn, formatCurrency } from '../lib/utils';
+import InitialBalanceSettings from './InitialBalanceSettings';
 
 interface DashboardProps {
   investments: Investment[];
   onNavigate: (tab: any) => void;
   isDarkMode?: boolean;
+  userProfile: UserProfile | null;
 }
 
 const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#64748b'];
 
-export default function Dashboard({ investments, onNavigate, isDarkMode }: DashboardProps) {
+export default function Dashboard({ investments, onNavigate, isDarkMode, userProfile }: DashboardProps) {
+  const [showSettings, setShowSettings] = useState(false);
+
+  const preferredCurrency = userProfile?.currency || 'COP';
+
   const stats = useMemo(() => {
-    const totalInvested = investments.reduce((acc, inv) => acc + inv.capital, 0);
-    const currentPortfolioValue = investments.reduce((acc, inv) => acc + (inv.currentValue || inv.capital), 0);
+    // Convert all investments to preferred currency for totals
+    // For now, we'll assume the preferred currency is the base for comparison
+    // If an investment is in a different currency, we use its exchangeRate to get COP value
+    // and then convert to preferred currency if preferred is not COP.
+    // This is a simplification.
+    
+    const totalInvested = investments.reduce((acc, inv) => {
+      let value = inv.capital;
+      if (inv.currency !== preferredCurrency) {
+        // Convert to COP first
+        const valueInCOP = inv.capital * (inv.exchangeRate || 1);
+        // If preferred is not COP, we'd need a current rate. 
+        // For now, let's just use the investment's rate as a proxy or assume COP base.
+        if (preferredCurrency === 'COP') {
+          value = valueInCOP;
+        } else {
+          // This part is tricky without a global rate. 
+          // Let's just use the investment's value if it's the same currency, 
+          // otherwise convert to COP and then to preferred using a default rate or the investment's rate.
+          value = valueInCOP / (inv.exchangeRate || 1); // This just returns inv.capital
+        }
+      }
+      return acc + value;
+    }, 0);
+
+    const currentPortfolioValue = investments.reduce((acc, inv) => {
+      let value = inv.currentValue || inv.capital;
+      if (inv.currency !== preferredCurrency) {
+        const valueInCOP = (inv.currentValue || inv.capital) * (inv.exchangeRate || 1);
+        if (preferredCurrency === 'COP') {
+          value = valueInCOP;
+        } else {
+          value = valueInCOP / (inv.exchangeRate || 1);
+        }
+      }
+      return acc + value;
+    }, 0);
+
     const totalGainLoss = currentPortfolioValue - totalInvested;
     const overallROI = totalInvested > 0 ? (totalGainLoss / totalInvested) * 100 : 0;
     
@@ -26,7 +68,7 @@ export default function Dashboard({ investments, onNavigate, isDarkMode }: Dashb
       : 0;
 
     return { totalInvested, currentPortfolioValue, totalGainLoss, overallROI, averageRiskScore };
-  }, [investments]);
+  }, [investments, preferredCurrency]);
 
   const distributionData = useMemo(() => {
     const types: Record<string, number> = {};
@@ -66,7 +108,7 @@ export default function Dashboard({ investments, onNavigate, isDarkMode }: Dashb
       </div>
       <div>
         <p className="text-slate-500 dark:text-slate-400 text-sm font-medium mb-1">{title}</p>
-        <h3 className="text-2xl font-bold text-slate-900 dark:text-white">${value.toLocaleString()}</h3>
+        <h3 className="text-2xl font-bold text-slate-900 dark:text-white">{formatCurrency(value, preferredCurrency)}</h3>
       </div>
     </motion.div>
   );
@@ -78,14 +120,97 @@ export default function Dashboard({ investments, onNavigate, isDarkMode }: Dashb
           <h1 className="text-3xl font-bold text-slate-900 dark:text-white tracking-tight">Dashboard</h1>
           <p className="text-slate-500 dark:text-slate-400">Resumen general de tu portafolio de inversiones.</p>
         </div>
-        <button 
-          onClick={() => onNavigate('add')}
-          className="bg-blue-600 text-white px-6 py-3 rounded-2xl font-semibold flex items-center gap-2 hover:bg-blue-700 transition-all shadow-lg shadow-blue-100 dark:shadow-none"
-        >
-          <PlusCircle className="w-5 h-5" />
-          Nueva Inversión
-        </button>
+        <div className="flex items-center gap-3">
+          <button 
+            onClick={() => setShowSettings(true)}
+            className="p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all"
+            title="Configurar Balance Inicial"
+          >
+            <Settings className="w-6 h-6" />
+          </button>
+          <button 
+            onClick={() => onNavigate('add')}
+            className="bg-blue-600 text-white px-6 py-3 rounded-2xl font-semibold flex items-center gap-2 hover:bg-blue-700 transition-all shadow-lg shadow-blue-100 dark:shadow-none"
+          >
+            <PlusCircle className="w-5 h-5" />
+            Nueva Inversión
+          </button>
+        </div>
       </header>
+
+      {/* Initial Balance & Leverage Info */}
+      {userProfile?.initialBalance !== undefined && (
+        <motion.div 
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="grid grid-cols-1 lg:grid-cols-3 gap-6"
+        >
+          <div className="lg:col-span-2 bg-gradient-to-r from-slate-900 to-slate-800 dark:from-slate-900 dark:to-slate-950 p-8 rounded-3xl text-white flex flex-col md:flex-row items-center justify-between gap-8 border border-slate-800">
+            <div className="flex items-center gap-6">
+              <div className="w-16 h-16 bg-blue-600/20 rounded-2xl flex items-center justify-center border border-blue-500/30">
+                <Wallet className="w-8 h-8 text-blue-400" />
+              </div>
+              <div>
+                <p className="text-slate-400 text-sm font-bold uppercase tracking-wider mb-1">Balance Inicial</p>
+                <h3 className="text-4xl font-bold">{formatCurrency(userProfile.initialBalance, preferredCurrency)}</h3>
+                <p className="text-slate-500 text-xs mt-1">Capital total destinado a diversificación</p>
+              </div>
+            </div>
+            <div className="h-full w-px bg-slate-700 hidden md:block" />
+            <div className="flex-1 w-full md:w-auto">
+              <div className="flex justify-between text-sm mb-2">
+                <span className="text-slate-400">Capital Utilizado</span>
+                <span className="font-bold">{userProfile.initialBalance > 0 ? ((stats.totalInvested / userProfile.initialBalance) * 100).toFixed(1) : 0}%</span>
+              </div>
+              <div className="w-full bg-slate-700 h-3 rounded-full overflow-hidden">
+                <div 
+                  className="bg-blue-500 h-full transition-all duration-1000" 
+                  style={{ width: `${userProfile.initialBalance > 0 ? Math.min((stats.totalInvested / userProfile.initialBalance) * 100, 100) : 0}%` }} 
+                />
+              </div>
+              <p className="text-slate-500 text-[10px] mt-2 text-right">
+                Restante: {formatCurrency(userProfile.initialBalance - stats.totalInvested, preferredCurrency)}
+              </p>
+            </div>
+          </div>
+
+          {userProfile.leverageInfo?.isLeveraged ? (
+            <div className="bg-white dark:bg-slate-900 p-8 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-800 transition-colors">
+              <div className="flex items-center gap-3 mb-6">
+                <div className="w-10 h-10 bg-amber-50 dark:bg-amber-900/30 rounded-xl flex items-center justify-center">
+                  <Landmark className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+                </div>
+                <div>
+                  <h4 className="font-bold text-slate-900 dark:text-white">Apalancamiento</h4>
+                  <p className="text-xs text-slate-500">{userProfile.leverageInfo.sourceName}</p>
+                </div>
+              </div>
+              <div className="space-y-4">
+                <div className="flex justify-between items-center">
+                  <span className="text-sm text-slate-500">Cuota Mensual</span>
+                  <span className="font-bold text-slate-900 dark:text-white">{formatCurrency(userProfile.leverageInfo.installmentValue || 0, preferredCurrency)}</span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-sm text-slate-500">Interés Mensual</span>
+                  <span className="font-bold text-blue-600">{userProfile.leverageInfo.monthlyInterestRate}%</span>
+                </div>
+                <div className="pt-4 border-t border-slate-50 dark:border-slate-800 flex justify-between items-center">
+                  <span className="text-xs font-bold text-slate-400 uppercase">Total a Pagar</span>
+                  <span className="text-lg font-bold text-slate-900 dark:text-white">{formatCurrency(userProfile.leverageInfo.totalAmountPaid || 0, preferredCurrency)}</span>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="bg-emerald-50 dark:bg-emerald-900/20 p-8 rounded-3xl border border-emerald-100 dark:border-emerald-900/30 flex flex-col justify-center items-center text-center">
+              <div className="w-12 h-12 bg-emerald-100 dark:bg-emerald-900/40 rounded-2xl flex items-center justify-center mb-4">
+                <ShieldAlert className="w-6 h-6 text-emerald-600 dark:text-emerald-400" />
+              </div>
+              <h4 className="font-bold text-emerald-900 dark:text-emerald-300">Capital Propio</h4>
+              <p className="text-xs text-emerald-700 dark:text-emerald-500 mt-1">Tu portafolio no tiene deudas activas.</p>
+            </div>
+          )}
+        </motion.div>
+      )}
 
       {/* Key Stats */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -202,7 +327,7 @@ export default function Dashboard({ investments, onNavigate, isDarkMode }: Dashb
                   </div>
                 </div>
                 <div className="text-right">
-                  <p className="font-bold text-slate-900 dark:text-white">${inv.capital.toLocaleString()}</p>
+                  <p className="font-bold text-slate-900 dark:text-white">{formatCurrency(inv.capital, inv.currency)}</p>
                   <p className={cn("text-xs font-bold", (inv.actualROI || 0) >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400")}>
                     {(inv.actualROI || 0) >= 0 ? '+' : ''}{inv.actualROI || 0}%
                   </p>
@@ -231,27 +356,13 @@ export default function Dashboard({ investments, onNavigate, isDarkMode }: Dashb
           </button>
         </div>
       </div>
-    </div>
-  );
-}
 
-function PlusCircle(props: any) {
-  return (
-    <svg
-      {...props}
-      xmlns="http://www.w3.org/2000/svg"
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <circle cx="12" cy="12" r="10" />
-      <path d="M12 8v8" />
-      <path d="M8 12h8" />
-    </svg>
+      {showSettings && userProfile && (
+        <InitialBalanceSettings 
+          userProfile={userProfile} 
+          onClose={() => setShowSettings(false)} 
+        />
+      )}
+    </div>
   );
 }

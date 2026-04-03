@@ -2,33 +2,21 @@ import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
 
-const firebaseConfig: any = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID,
-  firestoreDatabaseId: import.meta.env.VITE_FIREBASE_DATABASE_ID
+const firebaseConfig = {
+  apiKey: "AIzaSyCam7VD3WShS1CpnEiHXwpABL-GOk_FsDs",
+  authDomain: "ai-studio-applet-webapp-b813e.firebaseapp.com",
+  projectId: "ai-studio-applet-webapp-b813e",
+  storageBucket: "ai-studio-applet-webapp-b813e.firebasestorage.app",
+  messagingSenderId: "493426672144",
+  appId: "1:493426672144:web:5d9867339270da77d08095"
 };
 
-const isConfigValid = firebaseConfig.apiKey && firebaseConfig.projectId;
+const isConfigValid = true;
 
-let app;
-let auth: any;
-let db: any;
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
 const googleProvider = new GoogleAuthProvider();
-
-if (isConfigValid) {
-  app = initializeApp(firebaseConfig);
-  auth = getAuth(app);
-  db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
-} else {
-  console.warn("Firebase configuration is missing or incomplete. Some features will be disabled.");
-  // Mock objects to prevent crashes, but they won't work
-  auth = { onAuthStateChanged: (cb: any) => cb(null) };
-  db = {};
-}
 
 export { auth, db, googleProvider, isConfigValid };
 

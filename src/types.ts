@@ -1,6 +1,8 @@
 export type AssetType = 'Acciones' | 'Criptomonedas' | 'Bienes raíces' | 'Fondos de inversión' | 'Negocios' | 'Otros';
 export type RiskLevel = 'bajo' | 'medio' | 'alto';
 export type InvestmentStatus = 'activa' | 'finalizada';
+export type DurationUnit = 'días' | 'meses';
+export type Currency = 'COP' | 'USD' | 'EUR';
 
 export interface Investment {
   id?: string;
@@ -8,14 +10,33 @@ export interface Investment {
   name: string;
   type: AssetType;
   capital: number;
+  currency: Currency;
+  exchangeRate?: number; // TRM at the time of investment
   currentValue?: number;
   startDate: string;
-  expectedROI?: number;
+  duration?: number;
+  durationUnit?: DurationUnit;
+  monthlyInterest?: number;
+  expectedROI?: number; // Keep for compatibility or rename to totalROI
   actualROI?: number;
   riskLevel: RiskLevel;
   status: InvestmentStatus;
   notes?: string;
   createdAt: any; // Firestore Timestamp
+}
+
+export type LeverageSource = 'banco' | 'terceros' | 'otro';
+
+export interface LeverageInfo {
+  isLeveraged: boolean;
+  source?: LeverageSource;
+  sourceName?: string;
+  installmentValue?: number;
+  paymentDate?: string;
+  durationMonths?: number;
+  monthlyInterestRate?: number;
+  totalAmountPaid?: number;
+  annualInterestRate?: number;
 }
 
 export interface UserProfile {
@@ -24,6 +45,8 @@ export interface UserProfile {
   displayName?: string;
   photoURL?: string;
   currency?: string;
+  initialBalance?: number;
+  leverageInfo?: LeverageInfo;
 }
 
 export interface PortfolioStats {
